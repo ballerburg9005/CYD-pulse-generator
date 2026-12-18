@@ -17,26 +17,53 @@ idf.py -p /dev/ttyUSB0 flash
 
 ## Modes and controls
 
-Tap the mode name to cycle. All modes have 0.5–40.0 Hz repetition,
-with 0.1 Hz and 5 Hz steps.
+**Version 2 opens in TEST SINE TONE, 1000 Hz, GPIO26 DAC / speaker amplifier.**
+It does not start automatically. Press START to begin continuous output;
+release the finger, then tap anywhere (including STOP) to stop. Keep the
+instrument attended. The stock speaker is the intended audio load.
+
+PREV/NEXT on the first row selects the mode; PREV/NEXT on the second row
+selects the parameter. The four adjustment buttons have coarse/fine steps.
+Hold an adjustment button for about 0.45 seconds to auto-repeat; after
+1.6 seconds it accelerates. START/STOP and navigation do not auto-repeat.
+All repetition modes retain 0.5–40.0 Hz; continuous audio test modes have
+no low-frequency modulation. Settings are edited while stopped.
 
 | Mode | Adjustable parameters | Output |
 |---|---|---|
-| Logic pulse | high time 10–10000 us, steps 10/100 us | GPIO23 |
-| Speaker sine | source level | GPIO26 DAC and onboard amp |
-| Speaker triangle | source level | GPIO26 DAC and onboard amp |
-| Speaker square | source level | GPIO26 DAC and onboard amp |
-| Sine burst | 200–2000 Hz audio carrier, 10–90% gate | onboard speaker |
-| Square burst | same | onboard speaker |
-| Noise burst | gate percentage (carrier setting has no effect) | onboard speaker |
+| TEST sine / triangle / square / saw tone | 200–2000 Hz, DAC level | GPIO26 and stock speaker |
+| TEST white noise | DAC level | GPIO26 and stock speaker |
+| Logic pulse | repetition, high time 10–10000 us | GPIO23 only |
+| Speaker sine / triangle / square LF | repetition, DAC source level | GPIO26 and stock speaker |
+| Sine / square burst | repetition, 200–2000 Hz carrier, 10–90% gate | GPIO26 and stock speaker |
+| Noise burst | repetition, gate | GPIO26 and stock speaker |
+
+## Troubleshooting a flat oscilloscope trace
+
+1. The previous firmware started in LOGIC PULSE, which never sends a signal
+   to the speaker. Select TEST SINE TONE and press START with the stock speaker
+   still connected. Listen for an audible tone.
+2. Verify the screen says GPIO26 DAC / SPEAKER AMP and OUTPUT ACTIVE.
+   DAC CODES and WRITES show the minimum/maximum DAC command and accumulated
+   successful calls to the DAC driver. A changing count and nonconstant code
+   range indicate software activity, not a verified physical voltage.
+3. If the screen displays an output error, capture it and the serial log
+   (`idf.py -p /dev/ttyUSB0 monitor`). Initialization and start failures are
+   logged rather than silently presenting an active state.
+4. A continuous tone is much easier to see than sub-audio signals or short
+   bursts. On the low-voltage DAC/input side, identify GPIO26 and board
+   ground before probing. On the speaker side, use a rated differential
+   probe; never ground either speaker terminal with a grounded scope clip.
+   Keep the stock speaker connected. Do not connect the generator to a person,
+   animal, electrodes, or external stimulation hardware.
 
 Audio source level is a small digital DAC swing, not calibrated current or
 voltage. Audio sampling uses the task-dispatched 10 kHz esp_timer technique
 from the clock; jitter and aliasing must be measured. RMT logic uses nominal
-1 us timing resolution. No output starts automatically on boot. START
-runs continuously for bench measurement until manually stopped; release
-START then tap anywhere to stop. Parameters can be changed while stopped.
-Keep the bench instrument attended while running.
+1 us timing resolution. In the running view, RMT TX STARTED confirms driver
+acceptance only, not physical signal detection. The touch driver attempts
+to disable standby and the long-press reset on the first detected touch.
+Firmware logs whether the touchscreen accepted those register writes.
 
 The reported chip marking is 8002A CO96IH.1N, consistent with a class-AB
 bridge-tied audio amplifier. Exact manufacturer and PCB coupling are unverified.

@@ -167,37 +167,75 @@ static void button(int x,int y,int w,int h,const char *label,bool selected)
     text(x+(w-text_w(label,scale))/2,y+(h-7*scale)/2,label,scale,selected?bg:ink);
 }
 
-static const char *const modes[]={"LOGIC PULSE","SPEAKER SINE","SPEAKER TRIANGLE","SPEAKER SQUARE","SINE BURST","SQUARE BURST","NOISE BURST"};
+static const char *const modes[]={
+    "LOGIC PULSE","SPEAKER SINE LF","SPEAKER TRIANGLE LF","SPEAKER SQUARE LF",
+    "SINE BURST","SQUARE BURST","NOISE BURST",
+    "TEST SINE TONE","TEST TRIANGLE TONE","TEST SQUARE TONE","TEST SAW TONE","TEST WHITE NOISE"
+};
+static const char *const names[]={"REPETITION","HIGH TIME","AUDIO TONE","GATE","DAC LEVEL"};
+static const char *const steps[][4]={
+    {"-5","-.1","+.1","+5"},{"-100","-10","+10","+100"},
+    {"-500","-100","+100","+500"},{"-20","-10","+10","+20"},
+    {"-20","-10","+10","+20"}
+};
+static void value_label(const ui_state_t *s,parameter_t p,char *b,size_t len){
+    switch(p){
+        case RATE:snprintf(b,len,"%u.%u HZ",s->rate/10,s->rate%10);break;
+        case WIDTH:snprintf(b,len,"%u US",s->width);break;
+        case CARRIER:snprintf(b,len,"%u HZ",s->carrier);break;
+        case GATE:snprintf(b,len,"%u%%",s->gate);break;
+        case LEVEL:snprintf(b,len,"%u%%",s->level);break;
+    }
+}
 void screen_draw(const ui_state_t *s){
-    char b[48];
+    char b[64];
     for(top=0;top<H;top+=STRIP){
         rect(0,top,W,STRIP,bg);
-        center(6,"BENCH SIGNAL GENERATOR",2,ink);
-        snprintf(b,sizeof b,"%u.%u HZ / %u US PERIOD",s->rate/10,s->rate%10,period_us(s->rate));
-        center(25,b,1,accent);
-        button(20,38,280,30,modes[s->mode],false);
+        center(5,"CYD SIGNAL LAB",2,ink);
         if(s->running){
-            center(87,"OUTPUT ACTIVE",3,accent);
-            center(130,"TAP ANYWHERE TO STOP",2,ink);
-            button(22,180,276,46,"STOP",true);
+            center(32,modes[s->mode],2,accent);
         }else{
-            const char *f[]={"-5","-.1","+.1","+5"};
-            for(int i=0;i<4;i++)button(20+i*71,75,67,30,f[i],false);
-            if(s->mode==0)snprintf(b,sizeof b,"HIGH TIME %u US",s->width);
-            else if(s->mode>=4)snprintf(b,sizeof b,"TONE %u HZ / GATE %u%%",s->carrier,s->gate);
-            else snprintf(b,sizeof b,"DAC LEVEL %u%%",s->level);
-            center(112,b,1,muted);
-            if(!s->mode){
-                const char *w[]={"-100","-10","+10","+100"};
-                for(int i=0;i<4;i++)button(20+i*71,126,67,32,w[i],false);
-            }else if(s->mode>=4){
-                button(20,126,67,32,"TONE -",false);button(91,126,67,32,"TONE +",false);
-                button(162,126,67,32,"GATE -",false);button(233,126,67,32,"GATE +",false);
+            button(24,25,44,32,"PREV",false);
+            button(72,25,176,32,modes[s->mode],false);
+            button(252,25,44,32,"NEXT",false);
+        }
+        center(62,s->mode==LOGIC_PULSE?"GPIO23 / LOGIC ONLY":"GPIO26 DAC / SPEAKER AMP",1,muted);
+        if(s->running){
+            center(79,"OUTPUT ACTIVE",2,accent);
+            if(s->mode==LOGIC_PULSE){
+                snprintf(b,sizeof b,"%u.%u HZ / %u US HIGH",s->rate/10,s->rate%10,s->width);
+                center(106,b,1,ink);
+                center(124,"RMT TX STARTED",1,muted);
             }else{
-                button(20,126,138,32,"LEVEL -",false);button(162,126,138,32,"LEVEL +",false);
+                if(is_test(s->mode)){
+                    if(s->mode==TEST_NOISE)snprintf(b,sizeof b,"NOISE / LEVEL %u%%",s->level);
+                    else snprintf(b,sizeof b,"%u HZ / LEVEL %u%%",s->carrier,s->level);
+                }else snprintf(b,sizeof b,"%u.%u HZ REPETITION",s->rate/10,s->rate%10);
+                center(103,b,1,ink);
+                if(!s->samples)center(123,"WAITING FOR DAC WRITES",1,muted);
+                else{
+                    snprintf(b,sizeof b,"DAC CODES %u-%u",s->dac_min,s->dac_max);
+                    center(123,b,2,s->dac_min==s->dac_max?muted:ink);
+                }
+                snprintf(b,sizeof b,"WRITES %lu (SOFTWARE ONLY)",(unsigned long)s->samples);
+                center(150,b,1,muted);
             }
-            button(22,174,276,43,"START / CONTINUOUS",true);
-            center(226,"BENCH ONLY / NO BODY CONNECTION",1,muted);
+            button(24,178,272,42,"STOP",true);
+            center(228,"RELEASE START THEN TAP TO STOP",1,muted);
+        }else{
+            parameter_t p=param_at(s->mode,s->param);
+            button(24,76,44,30,"PREV",false);
+            snprintf(b,sizeof b,"%s %u/%u",names[p],s->param+1,param_count(s->mode));
+            button(72,76,176,30,b,false);
+            button(252,76,44,30,"NEXT",false);
+            value_label(s,p,b,sizeof b);
+            center(113,b,2,accent);
+            for(int i=0;i<4;i++)button(24+i*69,136,65,34,steps[p][i],false);
+            button(24,178,272,42,"START / CONTINUOUS",true);
+            if(s->error!=ESP_OK){
+                snprintf(b,sizeof b,"ERROR: %s",esp_err_to_name(s->error));
+                center(228,b,1,0xF800);
+            }else center(228,"HOLD +/- TO REPEAT / BENCH ONLY",1,muted);
         }
         if(s->touch_feedback)rounded(s->touch_x-4,s->touch_y-4,9,9,4,ink);
         ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel,0,top,W,top+STRIP,strip));
@@ -269,7 +307,16 @@ bool screen_poll_touch(int *x,int *y){
     uint8_t reg=0x02,d[5];
     esp_err_t err=i2c_master_write_read_device(I2C_PORT,TOUCH_ADDR,
                        &reg,1,d,5,pdMS_TO_TICKS(22));
-    if(err!=ESP_OK || (d[0]&0x0F)==0)return false;
+    if(err!=ESP_OK || (d[0]&0x0F)==0 || (d[1]>>6)==1)return false;
+    /* Configure on first detected finger: the controller can NACK while in standby. */
+    static bool hold_config_attempted;
+    if(!hold_config_attempted){
+        hold_config_attempted=true;
+        const uint8_t awake[]={0xFE,1},no_long_reset[]={0xFC,0};
+        esp_err_t a=i2c_master_write_to_device(I2C_PORT,TOUCH_ADDR,awake,sizeof awake,pdMS_TO_TICKS(22));
+        esp_err_t b=i2c_master_write_to_device(I2C_PORT,TOUCH_ADDR,no_long_reset,sizeof no_long_reset,pdMS_TO_TICKS(22));
+        ESP_LOGI("pulse_screen","Touch hold config: sleep=%s long-reset=%s",esp_err_to_name(a),esp_err_to_name(b));
+    }
     int raw_x=((d[1]&0x0f)<<8)|d[2];
     int raw_y=((d[3]&0x0f)<<8)|d[4];
     /* The board's CST816S axes run opposite the displayed landscape
